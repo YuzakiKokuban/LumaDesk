@@ -35,9 +35,12 @@ public static class BatteryModes
         _ => "平衡",
     };
 
-    /// <summary>The full label, including the charge limit it implies.</summary>
-    public static string Detail(BatteryMode mode)
-        => mode == BatteryMode.Workstation ? "充满电池，适合外出前准备。" : $"充电至 {Limit(mode)}%，减少长期插电时的电池损耗。";
+    public static string Detail(BatteryMode mode) => mode switch
+    {
+        BatteryMode.Workstation => "充满电池，适合外出前准备。",
+        BatteryMode.LongLife => "适合长期连接电源使用。",
+        _ => "适合交替使用电源和电池。",
+    };
 
     /// <summary>The charge limit a mode writes.</summary>
     public static uint Limit(BatteryMode mode) => mode switch

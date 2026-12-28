@@ -45,7 +45,7 @@ public sealed class LightingPage : SettingsPage
                 var validColor = KeyboardColor.TryParse(colorInput, out var customColor);
                 var working = busy || resource.Refreshing;
                 var colors = Palettes.Keyboard.Select(palette => Chrome.Swatch(palette.Hex, palette.Label,
-                    Hex.Normalise(state.KbColor) == palette.Hex, !working,
+                    state.Enabled && !state.FirmwareManaged && Hex.Normalise(state.KbColor) == palette.Hex, !working,
                     () => Apply(state with { KbColor = palette.Hex, Enabled = true, KbBrightness = Math.Max(1u, state.KbBrightness) }))).ToArray();
                 return Chrome.Page("键盘灯效", "单区 RGB 背光",
                     Chrome.Feedback(failure ?? resource.Error, null),
@@ -57,9 +57,13 @@ public sealed class LightingPage : SettingsPage
                         Chrome.Rule(),
                         Body("亮度").SemiBold(),
                         FlexRow([.. new[] { "关闭", "低", "中", "高", "最高" }.Select((label, index) =>
-                            Chrome.CompactChoice(label, !state.FirmwareManaged && index == (state.Enabled ? (int)state.KbBrightness : 0), !working,
-                                () => Apply(state with { Enabled = index > 0, KbBrightness = (uint)index, FirmwareManaged = false })))]) with
-                            { Wrap = FlexWrap.Wrap, ColumnGap = 8, RowGap = 8 },
+                        {
+                            var selected = !state.FirmwareManaged && index == (state.Enabled ? (int)state.KbBrightness : 0);
+                            return RadioButton(label, Optional<bool>.Of(selected), next =>
+                            {
+                                if (next && !selected) Apply(state with { Enabled = index > 0, KbBrightness = (uint)index, FirmwareManaged = false });
+                            }, "keyboard-brightness").AutomationName($"亮度 {label}").MinWidth(80).IsEnabled(!working);
+                        })]) with { Wrap = FlexWrap.Wrap, ColumnGap = 8, RowGap = 8 },
                         Chrome.Rule(), Body("颜色").SemiBold(),
                         FlexRow(colors) with { Wrap = FlexWrap.Wrap, ColumnGap = 8, RowGap = 8 },
                         Caption("当前颜色：" + state.KbColor.ToUpperInvariant()).Foreground(Theme.SecondaryText)),

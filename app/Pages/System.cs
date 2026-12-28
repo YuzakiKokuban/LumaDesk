@@ -181,11 +181,13 @@ public sealed class SystemPage : SettingsPage
             Chrome.Field("电源模式", status is null ? "—" : PowerModes.Label(status.PowerMode)),
             Chrome.Field(
                 "运行权限",
-                status is null
-                    ? "—"
-                    : status.Elevated
-                        ? "管理员 (可写入固件与 EC)"
-                        : "普通用户 (只读，写入会被拒绝)"));
+                status switch
+                {
+                    null => "—",
+                    _ when Backend.BackendName == "mock" => "模拟模式",
+                    { Elevated: true } => "管理员（可写入固件与 EC）",
+                    _ => "普通用户（只读）",
+                }));
     }
 
     private static string Blank(string? value)

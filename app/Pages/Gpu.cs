@@ -51,25 +51,37 @@ public sealed class GpuSettingsSection : SettingsPage
 
         sections.Add(resource.Match<Element>(
             () => Chrome.SectionCard("显卡输出模式", HStack(12, ProgressRing().IsActive(true), Body("正在读取固件配置…"))),
-            value => Chrome.SectionCard("显卡输出模式",
-                HStack(10, Body($"已保存：{GpuModes.Label(value.ConfiguredMode)}").SemiBold(),
-                    Chrome.Pill("固件读取", InfoBarSeverity.Informational)),
-                Body("选择模式后点击保存。更改将在下次重启时由固件应用。").Foreground(Theme.SecondaryText).TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap),
-                !value.RebootStatusKnown ? Caption("暂时无法确认系统启动时间，待重启状态可能需要重新检查。").Foreground(Theme.SecondaryText) : Grid([], []),
-                Chrome.ChoiceRow([.. GpuModes.All.Select(mode => Chrome.ChoiceCard(
-                    GpuModes.Name(mode), GpuModes.Tag(mode), GpuModes.Description(mode),
-                    selected: mode == target,
-                    enabled: !busy && value.Supported && (mode != GpuMode.Igpu || value.SupportsIgpu),
-                    onClick: () => { UpdateDraft(mode == current ? null : mode); setFailure(null); }, badge: "已选择"))]),
-                !value.Supported || !value.SupportsIgpu
-                    ? Caption(value.Reason.Length > 0 ? value.Reason : "此机型的核显模式尚未完成适配。").Foreground(Theme.SecondaryText)
-                    : Grid([], []),
-                HStack(12,
-                    Button(busy ? "正在保存…" : "保存模式", Act.Fire("set_gpu_mode", async () =>
-                        {
-                            if (target is { } mode) await Backend.CallAsync("set_gpu_mode", new { mode = GpuModes.Wire(mode) });
-                        }, Settled, setBusy)).AutomationName("保存显卡模式").AccentButton().IsEnabled(!busy && value.Supported && target is not null && target != current),
-                    Button("重新读取", reader.Refresh).SubtleButton().IsEnabled(!busy))),
+            value =>
+            {
+                var firmware = Chrome.Field("固件配置", GpuModes.Label(value.ConfiguredMode));
+                var reload = Button("重新读取", reader.Refresh).SubtleButton().IsEnabled(!busy);
+                if (!value.Supported)
+                    return Chrome.SectionCard("显卡输出模式", firmware,
+                        Body(value.Reason.Length > 0 ? value.Reason : "此机型暂不支持切换显卡输出模式。")
+                            .Foreground(Theme.SecondaryText).TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap),
+                        reload);
+
+                var save = Button(busy ? "正在保存…" : "保存模式", Act.Fire("set_gpu_mode", async () =>
+                {
+                    if (target is { } mode) await Backend.CallAsync("set_gpu_mode", new { mode = GpuModes.Wire(mode) });
+                }, Settled, setBusy)).AutomationName("保存显卡模式").AccentButton()
+                    .IsEnabled(!busy && target is not null && target != current);
+                return Chrome.SectionCard("显卡输出模式", firmware,
+                    Body("保存后，固件将在下次重启时应用所选模式。")
+                        .Foreground(Theme.SecondaryText).TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap),
+                    !value.RebootStatusKnown ? Caption("暂时无法确认系统启动时间，待重启状态可能需要重新检查。")
+                        .Foreground(Theme.SecondaryText).TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap) : Grid([], []),
+                    VStack(10, [.. GpuModes.All.Select(mode => Chrome.ModeOption(
+                        "gpu-output", GpuModes.Name(mode), GpuModes.Description(mode),
+                        selected: mode == target,
+                        enabled: !busy && (mode != GpuMode.Igpu || value.SupportsIgpu),
+                        onSelect: () => { UpdateDraft(mode == current ? null : mode); setFailure(null); }))]),
+                    !value.SupportsIgpu
+                        ? Caption(value.Reason.Length > 0 ? value.Reason : "此机型的核显模式尚未完成适配。")
+                            .Foreground(Theme.SecondaryText).TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap)
+                        : Grid([], []),
+                    HStack(12, save, reload));
+            },
             error => Chrome.SectionCard("显卡输出模式", Chrome.Notice("暂时无法读取", error.Message, InfoBarSeverity.Warning),
                 Button("重新读取", reader.Refresh).SubtleButton())));
 

@@ -39,14 +39,15 @@ public sealed class OverviewPage : Component
             ? $"更新于 {updated.ToLocalTime():HH:mm:ss}" + (state.IsStale ? " · 数据已过期" : "") : null));
         sections.Add(Readings(status, wide));
         sections.Add(Chrome.SectionCard("常用控制",
-            Chrome.SettingRow("一键强冷", "临时提高风扇输出，关闭后恢复自动调节。",
-                ToggleSwitch(Optional<bool>.Of(status.FanBoost == true), enabled => Act.Fire("set_fan_boost",
-                    () => Backend.CallAsync("set_fan_boost", new { enabled }),
-                    (error, _) => { setFailure(error); MachineStore.Refresh(); }, setBusy)())
-                    .AutomationName("一键强冷").IsEnabled(status.SupportFlags.FanBoost && !busy)),
+            status.SupportFlags.FanBoost
+                ? Chrome.SettingRow("一键强冷", "临时提高风扇转速，关闭后恢复自动调节。",
+                    ToggleSwitch(Optional<bool>.Of(status.FanBoost == true), enabled => Act.Fire("set_fan_boost",
+                        () => Backend.CallAsync("set_fan_boost", new { enabled }),
+                        (error, _) => { setFailure(error); MachineStore.Refresh(); }, setBusy)())
+                        .AutomationName("一键强冷").IsEnabled(!busy))
+                : Chrome.Field("一键强冷", status.FanBoost switch { true => "已开启（只读）", false => "已关闭（只读）", _ => "不可用" }),
             Chrome.Rule(),
-            Chrome.Field("显卡配置", GpuModes.Label(status.GpuMode)),
-            Caption("显卡输出方式与充电上限可在左侧对应页面调整。").Foreground(Theme.SecondaryText)));
+            Chrome.Field("显卡配置", GpuModes.Label(status.GpuMode))));
         sections.Add(Trends(state.Trends));
 
         return Chrome.Page("状态概览", status.Device.Model, [.. sections]);
@@ -64,11 +65,11 @@ public sealed class OverviewPage : Component
             notices.Add(Chrome.Notice("硬件数据已过期", "当前保留上次成功读取的数据。" + error, InfoBarSeverity.Warning));
         }
 
-        if (state.Status is { Elevated: false })
+        if (state.Status is { Elevated: false } && state.Backend != "mock")
         {
             notices.Add(Chrome.Notice(
                 "未以管理员身份运行",
-                "电源模式、风扇曲线和灯效设置都需要管理员权限。请以管理员身份重新启动机耀处。",
+                "切换性能档位和调整键盘背光需要管理员权限。请以管理员身份重新启动机耀处。",
                 InfoBarSeverity.Warning));
         }
 
@@ -120,7 +121,7 @@ public sealed class OverviewPage : Component
                 battery.Percent <= 15 && !battery.Charging ? Theme.SystemCritical : null),
         };
 
-        if (!wide) return VStack(12, Chrome.ChoiceRow(cards[0], cards[1]), Chrome.ChoiceRow(cards[2], cards[3]));
+        if (!wide) return VStack(12, Chrome.StatRow(cards[0], cards[1]), Chrome.StatRow(cards[2], cards[3]));
         return Grid(
             columns: [GridSize.Star(), GridSize.Star(), GridSize.Star(), GridSize.Star()],
             rows: [GridSize.Auto],
@@ -134,7 +135,7 @@ public sealed class OverviewPage : Component
     {
         var parts = new List<string>(3);
         parts.Add(battery.Charging ? "正在充电" : battery.OnAc ? "已连接电源" : "使用电池");
-        parts.Add(battery.Limit is { } limit ? $"充电上限 {limit} %" : "充电上限未知");
+        if (battery.Limit is { } limit) parts.Add($"充电上限 {limit} %");
         parts.Add(battery.HealthPercent is { } health
             ? $"电池健康 {Chrome.Number(health)} %"
             : "电池健康未知");

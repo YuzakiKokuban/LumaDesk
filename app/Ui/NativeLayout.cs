@@ -3,6 +3,7 @@ using Microsoft.UI.Reactor.Core.V1Protocol;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Media;
 using JiYaoChu.Services;
 using System.Runtime.CompilerServices;
@@ -210,7 +211,8 @@ public static class NativeLayout
 
         private bool HasPageHeading(DependencyObject root)
         {
-            if (root is TextBlock { IsLoaded: true, FontSize: >= 25 } heading && heading.Text == _key) return true;
+            if (root is TextBlock { IsLoaded: true } heading && heading.Text == _key &&
+                AutomationProperties.GetHeadingLevel(heading) == AutomationHeadingLevel.Level1) return true;
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
                 if (HasPageHeading(VisualTreeHelper.GetChild(root, i))) return true;
             return false;

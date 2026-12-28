@@ -249,8 +249,11 @@ public static class BackgroundHost
             AppendMenu(menu, 0, 10, "办公模式");
             AppendMenu(menu, 0, 11, "均衡模式");
             AppendMenu(menu, 0, 12, "狂暴模式");
-            AppendMenu(menu, 0, 13, "开启强冷");
-            AppendMenu(menu, 0, 14, "关闭强冷");
+            if (MachineStore.Snapshot.Status?.SupportFlags.FanBoost != false)
+            {
+                AppendMenu(menu, 0, 13, "开启强冷");
+                AppendMenu(menu, 0, 14, "关闭强冷");
+            }
             AppendMenu(menu, 0x800, 0, "");
             AppendMenu(menu, 0, 2, "退出机耀处");
             GetCursorPos(out var point);

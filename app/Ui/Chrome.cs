@@ -2,6 +2,7 @@ using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Core;
 using Microsoft.UI.Reactor.Layout;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using JiYaoChu.Model;
 using JiYaoChu.Services;
@@ -9,15 +10,7 @@ using static Microsoft.UI.Reactor.Factories;
 
 namespace JiYaoChu.Ui;
 
-/// <summary>
-/// The furniture every page is built from.
-/// </summary>
-/// <remarks>
-/// Deliberately small and uniform. The original front end was criticised for
-/// cards whose contents sat on different baselines and for tiles that forced
-/// unequal labels into equal boxes; the answer is one card shape with fixed
-/// internal geometry, so a row of them lines up no matter what it contains.
-/// </remarks>
+/// <summary>Shared WinUI page layout, typography and settings controls.</summary>
 public static class Chrome
 {
     /// <summary>A scrollable page with a heading and evenly spaced sections.</summary>
@@ -38,7 +31,7 @@ public static class Chrome
     /// <summary>Just the heading block, for pages that lay themselves out.</summary>
     public static Element Header(string title, string? subtitle = null)
     {
-        var lines = new List<Element> { TextBlock(title).FontSize(26).SemiBold() };
+        var lines = new List<Element> { Title(title).HeadingLevel(AutomationHeadingLevel.Level1) };
         if (!string.IsNullOrWhiteSpace(subtitle))
         {
             lines.Add(Body(subtitle).Foreground(Theme.SecondaryText).TextWrapping(TextWrapping.Wrap));
@@ -71,7 +64,7 @@ public static class Chrome
             ? (Element)HStack(6, number)
             : HStack(6, number, Body(unit).Foreground(Theme.SecondaryText).Margin(0, 0, 0, 4));
 
-        return Border(
+        return Card(
                 Grid(
                     columns: [GridSize.Star()],
                     rows: [GridSize.Auto, GridSize.Star(), GridSize.Auto],
@@ -82,21 +75,14 @@ public static class Chrome
                         .MaxLines(2)
                         .TextWrapping(TextWrapping.Wrap)
                         .Grid(row: 2, column: 0)))
-            .CornerRadius(12)
-            .Background(Theme.CardBackground)
-            .WithBorder(Theme.CardStroke, 1)
-            .Padding(16)
             .MinHeight(108);
     }
 
     /// <summary>A card with a heading and a body.</summary>
     public static Element SectionCard(string title, params Element[] body)
-        => Border(
-                VStack(10, [Body(title).SemiBold().FontSize(16), .. body]))
-            .CornerRadius(12)
-            .Background(Theme.CardBackground)
-            .WithBorder(Theme.CardStroke, 1)
-            .Padding(16).WithKey("section:" + title);
+        => Card(VStack(10, [Subtitle(title).HeadingLevel(AutomationHeadingLevel.Level2)
+                .TextWrapping(TextWrapping.Wrap), .. body]))
+            .WithKey("section:" + title);
 
     /// <summary>A label on the left, a value on the right, on one baseline.</summary>
     public static Element Field(string label, string value)
@@ -136,51 +122,25 @@ public static class Chrome
                 : Caption(error).Foreground(Theme.SystemCritical).TextWrapping(TextWrapping.Wrap))
             .MinHeight(22).WithKey("operation-feedback");
 
-    /// <summary>
-    /// One option in a set of mutually exclusive choices.
-    /// </summary>
-    /// <remarks>
-    /// The whole card is the click target. Selection is drawn as an accent
-    /// outline plus a pill rather than an accent fill, so the description keeps
-    /// its normal contrast and stays legible either way.
-    /// </remarks>
-    public static Element ChoiceCard(
+    /// <summary>Use WinUI's selection and focus behavior for exclusive settings.</summary>
+    public static Element ModeOption(
+        string group,
         string title,
-        string? tag,
-        string? description,
+        string description,
         bool selected,
         bool enabled,
-        Action onClick,
-        string? badge = null)
-        => Button(
-                Border(
-                        VStack(
-                            6,
-                            tag is null
-                                ? Body(title).SemiBold()
-                                : HStack(
-                                    8,
-                                    Body(title).SemiBold(),
-                                    Caption(tag).Foreground(Theme.TertiaryText)),
-                            description is null
-                                ? null
-                                : Caption(description)
-                                    .Foreground(Theme.SecondaryText)
-                                    .TextWrapping(TextWrapping.Wrap),
-                            Caption(selected ? $"✓ {badge ?? "当前"}" : " ")
-                                .Foreground(selected ? Theme.Accent : Theme.SecondaryText)))
-                    .CornerRadius(10)
-                    .Padding(14)
-                    .Background(Theme.CardBackground)
-                    .WithBorder(selected ? Theme.Accent : Theme.CardStroke, selected ? 2 : 1)
-                    .MinHeight(96),
-                onClick)
-            .SubtleButton().Padding(0).HAlign(HorizontalAlignment.Stretch)
-            .AutomationName(title)
-            .IsEnabled(enabled).WithKey("choice:" + title);
+        Action onSelect)
+        => RadioButton(
+                VStack(2,
+                    Body(title).TextWrapping(TextWrapping.Wrap),
+                    Caption(description).Foreground(Theme.SecondaryText).TextWrapping(TextWrapping.Wrap)),
+                Optional<bool>.Of(selected),
+                next => { if (next && !selected && enabled) onSelect(); },
+                group)
+            .AutomationName(title).HelpText(description)
+            .HAlign(HorizontalAlignment.Stretch).IsEnabled(enabled).WithKey(group + ":" + title);
 
-    /// <summary>Lays a set of <see cref="ChoiceCard"/>s out as equal columns.</summary>
-    public static Element ChoiceRow(params Element[] cards)
+    public static Element StatRow(params Element[] cards)
         => FlexRow([.. cards.Select(card => card.MinWidth(0).Flex(grow: 1, shrink: 1, basis: 210))]) with
         {
             Wrap = FlexWrap.Wrap,
@@ -188,47 +148,16 @@ public static class Chrome
             RowGap = 10,
         };
 
-    /// <summary>
-    /// Lays cards out <paramref name="columns"/> to a row, several rows deep.
-    /// </summary>
-    /// <remarks>
-    /// A single <see cref="ChoiceRow"/> of twenty-one effects would squash every
-    /// label into an unreadable column. Rows of a few keep the cards legible and
-    /// still leave everything on one baseline per row.
-    /// </remarks>
-    public static Element ChoiceGrid(int columns, IReadOnlyList<Element> cards)
-    {
-        var rows = new List<Element>();
-        for (var start = 0; start < cards.Count; start += columns)
-        {
-            rows.Add(ChoiceRow([.. cards.Skip(start).Take(columns)]));
-        }
-
-        return VStack(12, [.. rows]);
-    }
-
-    /// <summary>A clickable colour chip, with an optional caption underneath.</summary>
-    public static Element Swatch(string hex, string? label, bool selected, bool enabled, Action onClick)
-    {
-        var color = Hex.Normalise(hex);
-        return Button(Border(Grid(
-                columns: [GridSize.Px(28), GridSize.Star(), GridSize.Px(18)], rows: [GridSize.Auto],
-                Border(null).Width(18).Height(18).CornerRadius(9).Background(color)
-                    .WithBorder(Theme.CardStroke, 1).Grid(0, 0).VAlign(VerticalAlignment.Center),
-                Caption(label ?? color).Grid(0, 1).VAlign(VerticalAlignment.Center),
-                Caption(selected ? "✓" : "").Foreground(Theme.Accent).Grid(0, 2).VAlign(VerticalAlignment.Center)))
-                .Padding(10, 8).CornerRadius(8).WithBorder(selected ? Theme.Accent : Theme.CardStroke, 1)
-                .Background(Theme.CardBackground), onClick)
-            .SubtleButton().Padding(0).Width(96).Height(40)
-            .AutomationName(label is null ? "选择颜色" : $"颜色 {label}")
-            .IsEnabled(enabled);
-    }
-
-    public static Element CompactChoice(string label, bool selected, bool enabled, Action onClick)
-        => Button(Border(Caption(label).HAlign(HorizontalAlignment.Center).VAlign(VerticalAlignment.Center))
-                .CornerRadius(8).Padding(12, 8).Background(Theme.CardBackground)
-                .WithBorder(selected ? Theme.Accent : Theme.CardStroke, 1), onClick)
-            .SubtleButton().Padding(0).Width(68).Height(36).AutomationName($"亮度 {label}").IsEnabled(enabled);
+    public static Element Swatch(string hex, string label, bool selected, bool enabled, Action onSelect)
+        => RadioButton(
+                HStack(6,
+                    Border(null).Width(16).Height(16).CornerRadius(8).Background(Hex.Normalise(hex))
+                        .WithBorder(Theme.CardStroke, 1).VAlign(VerticalAlignment.Center),
+                    Body(label)),
+                Optional<bool>.Of(selected),
+                next => { if (next && !selected && enabled) onSelect(); },
+                "keyboard-color")
+            .AutomationName($"颜色 {label}").HelpText(hex).IsEnabled(enabled).WithKey("color:" + hex);
 
     /// <summary>The colour a reading should take, given how hot it is.</summary>
     /// <param name="celsius">A temperature, or null when the sensor is unreadable.</param>

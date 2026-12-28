@@ -161,22 +161,12 @@ public static class PowerModes
         _ => "极客调校",
     };
 
-    /// <summary>The Latin tag the original printed beside the Chinese name.</summary>
-    public static string Tag(byte mode) => Clamp(mode) switch
-    {
-        (byte)PowerMode.Office => "OFFICE",
-        (byte)PowerMode.Balance => "BALANCED",
-        (byte)PowerMode.Beast => "BEAST",
-        _ => "CUSTOM",
-    };
-
-    /// <summary>The paragraph on a power-mode card.</summary>
     public static string Description(byte mode) => Clamp(mode) switch
     {
-        0 => "使用办公风扇表与固件办公功耗默认值。",
-        1 => "使用标准风扇表与固件游戏功耗默认值。",
-        2 => "启用性能增强风扇档位，由 EC 管理性能功耗。",
-        _ => "OEM 自定义档位尚未接入。",
+        0 => "优先降低风扇噪声，适合轻负载。",
+        1 => "兼顾性能与风扇噪声，适合日常使用。",
+        2 => "优先提高性能，风扇转速可能上升。",
+        _ => "暂不支持自定义档位。",
     };
 
     /// <summary>The Windows power-scheme flavour each mode is mapped onto.</summary>
@@ -199,7 +189,7 @@ public static class PowerModes
 /// <summary>Chinese names for the graphics modes.</summary>
 public static class GpuModes
 {
-    /// <summary>Every mode, in the order the cards are drawn.</summary>
+    /// <summary>Every output mode, in display order.</summary>
     public static IReadOnlyList<GpuMode> All { get; } = [GpuMode.Igpu, GpuMode.Hybrid, GpuMode.Dgpu];
 
     /// <summary>The wire spelling <c>set_gpu_mode</c> expects.</summary>
@@ -210,45 +200,24 @@ public static class GpuModes
         _ => "hybrid",
     };
 
-    /// <summary>The short name printed on the card.</summary>
+    /// <summary>The label for the output mode selector.</summary>
     public static string Name(GpuMode mode) => mode switch
-    {
-        GpuMode.Igpu => "纯集显",
-        GpuMode.Hybrid => "标准混合",
-        _ => "独显直连",
-    };
-
-    /// <summary>The English tag printed beside the name.</summary>
-    public static string Tag(GpuMode mode) => mode switch
-    {
-        GpuMode.Igpu => "iGPU",
-        GpuMode.Hybrid => "Dynamic",
-        _ => "dGPU",
-    };
-
-    /// <summary>The descriptive copy for each mode, recovered verbatim.</summary>
-    public static string Description(GpuMode mode) => mode switch
-    {
-        GpuMode.Igpu =>
-            "彻底切断独立显卡 PCIe 供电与待机功耗，极致降低整机能耗与发热，极大提升续航。",
-        GpuMode.Hybrid =>
-            "轻载时核显输出以省电静音，高负载 3D 图形与游戏时自动介入独显加速。",
-        _ =>
-            "独立显卡物理直连内置屏幕。避开核显中转，发挥极致电竞帧率与超低延迟。",
-    };
-
-    /// <summary>The description used when the machine has no discrete card at all.</summary>
-    public const string IgpuOnlyDescription =
-        "原生高能效核显架构。彻底无独显与 MUX 功耗开销，实现极致低发热与超长电池续航。";
-
-    /// <summary>How a mode is named in a status line.</summary>
-    public static string Label(GpuMode? mode) => mode switch
     {
         GpuMode.Igpu => "核显模式",
         GpuMode.Hybrid => "混合输出",
         GpuMode.Dgpu => "独显直连",
         _ => "未读取到",
     };
+
+    public static string Description(GpuMode mode) => mode switch
+    {
+        GpuMode.Igpu => "使用核显输出，适合需要更长续航的场景。",
+        GpuMode.Hybrid => "由核显输出，按需使用独显渲染。",
+        _ => "由独显直接驱动内屏，功耗可能上升。",
+    };
+
+    /// <summary>How a mode is named in a status line.</summary>
+    public static string Label(GpuMode? mode) => mode is { } known ? Name(known) : "未读取到";
 }
 
 public sealed record GpuModeInfo

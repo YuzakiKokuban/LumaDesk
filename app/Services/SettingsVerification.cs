@@ -26,6 +26,48 @@ internal static class SettingsVerification
     }
     private static void Invoke(Button button)
         => ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+
+    private static void Select(RadioButton option)
+    {
+        var peer = new RadioButtonAutomationPeer(option);
+        ((ISelectionItemProvider)peer.GetPattern(PatternInterface.SelectionItem)).Select();
+    }
+
+    private static async Task VerifyBatteryChoicesAsync(ScrollViewer page, Dictionary<string, object> report)
+    {
+        var choices = Tree(page).OfType<RadioButton>().Where(item => item.GroupName == "battery-limit").ToArray();
+        Require(choices.Length == 3, "Expected the three supported charge limits");
+        foreach (var limit in new uint[] { 80, 60, 100 })
+        {
+            var option = choices.Single(item => AutomationProperties.GetName(item).Contains($"（{limit}%）"));
+            await WaitAsync(() => option.IsEnabled, "Charge limit control stayed disabled");
+            Require(option.Focus(FocusState.Keyboard), "Charge limit cannot take keyboard focus");
+            Select(option);
+            await WaitAsync(() => MachineStore.Snapshot.Status?.Battery.Limit == limit && option.IsChecked == true
+                && option.IsEnabled, $"Charge limit did not read back {limit}%");
+            Require(choices.Count(item => item.IsChecked == true) == 1, "Multiple charge limits selected");
+            Require(Tree(page).OfType<RadioButton>().Any(item => item.GroupName == "performance-mode" && item.IsChecked == true),
+                "Charge limit selection cleared the performance profile");
+        }
+        report["native_battery_choices_keyboard_and_readback"] = true;
+    }
+
+    private static async Task VerifySwatchesAsync(ScrollViewer page, RadioButton brightness)
+    {
+        var swatches = Tree(page).OfType<RadioButton>().Where(item => item.GroupName == "keyboard-color").ToArray();
+        Require(swatches.Length == Palettes.Keyboard.Count, "Keyboard color choices are missing");
+        foreach (var (label, hex) in new[] { Palettes.Keyboard[0], Palettes.Keyboard[^1] })
+        {
+            var option = swatches.Single(item => AutomationProperties.GetName(item) == $"颜色 {label}");
+            Select(option);
+            await WaitAsync(() => option.IsEnabled && option.IsChecked == true &&
+                Tree(page).OfType<TextBlock>().Any(text => text.Text == "当前颜色：" + hex.ToUpperInvariant()),
+                $"Keyboard color did not read back {label}");
+            Require(swatches.Count(item => item.IsChecked == true) == 1 && brightness.IsChecked == true,
+                "Keyboard color and brightness selection groups interfered");
+        }
+    }
+
     private static async Task CaptureAsync(ScrollViewer viewer, string path, string reportPath, double offset = 0)
     {
         viewer.ChangeView(null, offset, null, disableAnimation: true);
@@ -59,11 +101,17 @@ internal static class SettingsVerification
         nav.SelectedItem = nav.MenuItems.OfType<NavigationViewItem>().First(item => item.Tag?.ToString() == tag);
         ScrollViewer? viewer = null;
         await WaitAsync(() => {
-            viewer = Tree(nav).OfType<ScrollViewer>().FirstOrDefault(scroll => scroll.Content is DependencyObject content && Tree(content).OfType<TextBlock>().Any(text => text.Text == heading && text.FontSize >= 25));
+            viewer = Tree(nav).OfType<ScrollViewer>().FirstOrDefault(scroll =>
+                scroll.Content is DependencyObject content && HasPage(content, heading));
             return viewer is not null;
         }, "Page did not mount: " + heading);
         return viewer!;
     }
+
+    private static bool HasPage(DependencyObject root, string heading)
+        => Tree(root).OfType<TextBlock>().Any(text => text.Text == heading &&
+            AutomationProperties.GetHeadingLevel(text) == AutomationHeadingLevel.Level1);
+
     private static async Task VerifyTrendsPausedAsync()
     {
         var nav = NativeLayout.VerificationNavigation!;
@@ -94,9 +142,6 @@ internal static class SettingsVerification
             => Tree(root).OfType<T>().First(control => AutomationProperties.GetName(control) == name);
         static bool Loaded(ScrollViewer viewer)
             => viewer.IsLoaded && viewer.ScrollableHeight > 0 && !Tree(viewer).OfType<ProgressRing>().Any(ring => ring.Visibility == Visibility.Visible);
-        static bool Selected(Button button) => Tree(button).OfType<TextBlock>().Any(text => text.Text == "✓ 已选择");
-        static bool HasPage(DependencyObject root, string heading)
-            => Tree(root).OfType<TextBlock>().Any(text => text.Text == heading && text.FontSize >= 25);
         async Task<double> ScrollToAsync(ScrollViewer viewer, double requested)
         {
             await WaitAsync(() => Loaded(viewer), "Round-trip page did not finish loading");
@@ -120,9 +165,9 @@ internal static class SettingsVerification
         await WaitAsync(() => Named<ComboBox>(display, "显示刷新率").Items.Contains($"{draftRate} Hz"), "Selected display rates did not update");
         var rateControl = Named<ComboBox>(display, "显示刷新率");
         rateControl.SelectedIndex = rateControl.Items.IndexOf($"{draftRate} Hz");
-        Invoke(Named<Button>(display, GpuModes.Name(draftGpu)));
+        Select(Named<RadioButton>(display, GpuModes.Name(draftGpu)));
         await WaitAsync(() => Named<Button>(display, "应用显示刷新率").IsEnabled && Named<Button>(display, "保存显卡模式").IsEnabled
-            && Selected(Named<Button>(display, GpuModes.Name(draftGpu))), "Unsubmitted display/GPU drafts were not selected");
+            && Named<RadioButton>(display, GpuModes.Name(draftGpu)).IsChecked == true, "Unsubmitted display/GPU drafts were not selected");
         var displayOffset = await ScrollToAsync(display, 180);
         var displayUnloaded = false;
         var rateUnloaded = false;
@@ -147,9 +192,10 @@ internal static class SettingsVerification
             await WaitAsync(() => lightingUnloaded && colorUnloaded && !HasPage(nav, "键盘灯效"), "Leaving lighting retained the old native page or color textbox");
             await WaitAsync(() => Loaded(display) && Named<ComboBox>(display, "显示刷新率").IsEnabled
                 && Named<Button>(display, "保存显卡模式").IsEnabled, "Display/GPU draft did not remount as applicable");
-            Require(Named<ComboBox>(display, "显示器选择").SelectedIndex == initialDisplays.Length - 1
+            await WaitAsync(() => Named<ComboBox>(display, "显示器选择").SelectedIndex == initialDisplays.Length - 1
                 && Named<ComboBox>(display, "显示刷新率").SelectedItem?.ToString() == $"{draftRate} Hz"
-                && Named<Button>(display, "应用显示刷新率").IsEnabled && Selected(Named<Button>(display, GpuModes.Name(draftGpu))), "Display/GPU selection was lost on tab return");
+                && Named<Button>(display, "应用显示刷新率").IsEnabled && Named<RadioButton>(display, GpuModes.Name(draftGpu)).IsChecked == true,
+                "Display/GPU selection was lost on tab return");
             await WaitAsync(() => Math.Abs(display.VerticalOffset - Math.Min(displayOffset, display.ScrollableHeight)) < 2,
                 $"Display tab did not restore its native offset (expected={displayOffset})");
 
@@ -164,7 +210,7 @@ internal static class SettingsVerification
                 "Readback reapplied the old restored viewport or discarded a valid unsubmitted rate");
             var oldDisplay = display;
             var oldRate = Named<ComboBox>(display, "显示刷新率");
-            var oldGpu = Named<Button>(display, GpuModes.Name(draftGpu));
+            var oldGpu = Named<RadioButton>(display, GpuModes.Name(draftGpu));
             var displayPageUnloaded = false;
             var displayControlsUnloaded = false;
             var gpuUnloaded = false;
@@ -284,9 +330,9 @@ internal static class SettingsVerification
         try
         {
             var lighting = await NavigateAsync("lighting", "键盘灯效");
-            Button? brightness = null;
+            RadioButton? brightness = null;
             await WaitAsync(() => {
-                brightness = Tree(lighting).OfType<Button>().FirstOrDefault(button => AutomationProperties.GetName(button) == "亮度 低" && button.IsEnabled);
+                brightness = Tree(lighting).OfType<RadioButton>().FirstOrDefault(button => AutomationProperties.GetName(button) == "亮度 低" && button.IsEnabled);
                 return brightness is not null;
             }, "Lighting settings did not load: " + string.Join(" | ", Tree(lighting).OfType<TextBlock>().Select(text => text.Text)));
             await WaitAsync(() => lighting.ScrollableHeight > 0, "Lighting page layout did not settle");
@@ -298,7 +344,7 @@ internal static class SettingsVerification
             var offset = lighting.VerticalOffset;
             var lightingUnloaded = false;
             brightness.Unloaded += (_, _) => lightingUnloaded = true;
-            Invoke(brightness);
+            Select(brightness);
             await Task.Delay(25);
             Require(Tree(lighting).Contains(brightness) && !lightingUnloaded, "Applying brightness unmounted the controls");
             await WaitAsync(() => brightness.IsEnabled, "Brightness readback did not finish");
@@ -307,6 +353,8 @@ internal static class SettingsVerification
             Require(Math.Abs(lighting.VerticalOffset - offset) < 2, $"Applying lighting reset the scroll position (before={offset}, after={lighting.VerticalOffset}, extent={lighting.ScrollableHeight})");
             Require((await Backend.CallAsync<LightingState>("get_lighting_state")).KbBrightness == 1, "Brightness write/readback failed");
             report["lighting_controls_and_scroll_preserved"] = true;
+            await VerifySwatchesAsync(lighting, brightness);
+            report["native_keyboard_color_and_brightness_groups"] = true;
             var customHex = Tree(lighting).OfType<TextBox>().FirstOrDefault(box => AutomationProperties.GetName(box) == "键盘颜色代码");
             var applyHex = Tree(lighting).OfType<Button>().FirstOrDefault(button => AutomationProperties.GetName(button) == "应用自定义键盘颜色");
             Require(customHex is not null && applyHex is not null, "Custom keyboard color controls missing");
@@ -315,6 +363,8 @@ internal static class SettingsVerification
             Invoke(applyHex!);
             await WaitAsync(() => applyHex!.IsEnabled && (Tree(lighting).OfType<TextBlock>().Any(text => text.Text == "当前颜色：#12ABEF")), "Custom keyboard color did not read back");
             Require((await Backend.CallAsync<LightingState>("get_lighting_state")).KbColor == "#12abef", "Custom keyboard color was not applied");
+            Require(!Tree(lighting).OfType<RadioButton>().Any(item => item.GroupName == "keyboard-color" && item.IsChecked == true),
+                "A preset color stayed selected after applying a custom color");
             customHex.Text = "#GG0011";
             await WaitAsync(() => !applyHex!.IsEnabled, "Invalid keyboard hex color can write hardware");
             Require((await Backend.CallAsync<LightingState>("get_lighting_state")).KbColor == "#12abef", "Invalid color altered hardware");
@@ -349,12 +399,12 @@ internal static class SettingsVerification
             await CaptureAsync(system, reportPath + ".restore.png", reportPath, system.ScrollableHeight);
 
             var tuning = await NavigateAsync("tuning", "电源管理");
-            Button? office = null;
-            await WaitAsync(() => { office = Tree(tuning).OfType<Button>().FirstOrDefault(button => AutomationProperties.GetName(button) == "办公" && button.IsEnabled); return office is not null; }, "Power settings did not load");
+            RadioButton? office = null;
+            await WaitAsync(() => { office = Tree(tuning).OfType<RadioButton>().FirstOrDefault(button => AutomationProperties.GetName(button) == "办公" && button.IsEnabled); return office is not null; }, "Power settings did not load");
             await VerifyTrendsPausedAsync();
             var powerUnloaded = false;
             office!.Unloaded += (_, _) => powerUnloaded = true;
-            Invoke(office);
+            Select(office);
             await Task.Delay(25);
             Require(!powerUnloaded, "Applying power mode unmounted the controls");
             await WaitAsync(() => office.IsEnabled, "Power readback did not finish");
@@ -363,10 +413,37 @@ internal static class SettingsVerification
             report["power_controls_preserved"] = true;
             await Backend.CallAsync("set_power_mode", new { mode = (byte)2 });
             MachineStore.Refresh();
-            await WaitAsync(() => Tree(tuning).OfType<Button>().Any(button => AutomationProperties.GetName(button) == "狂暴" && Tree(button).OfType<TextBlock>().Any(text => text.Text == "✓ 当前")), "External power change did not update selected card");
+            await WaitAsync(() => Tree(tuning).OfType<RadioButton>().Any(button => AutomationProperties.GetName(button) == "狂暴" && button.IsChecked == true)
+                && office.IsChecked == false, "External power change did not update the selected profile");
             Require(!powerUnloaded && Tree(tuning).Contains(office) && Tree(nav).Contains(tuning), "External power change replaced mounted controls");
             report["external_power_selection_synchronised"] = true;
             await CaptureAsync(tuning, reportPath + ".tuning.png", reportPath);
+
+            // Exercise a wider window and the opposite theme on this mock window only.
+            if (Environment.GetEnvironmentVariable("JIYAOCHU_VERIFY_SCREENSHOTS") != "0")
+            {
+                var root = (FrameworkElement)nav.XamlRoot.Content;
+                var previousTheme = root.RequestedTheme;
+                var alternate = root.ActualTheme == ElementTheme.Light ? ElementTheme.Dark : ElementTheme.Light;
+                var narrowSize = window.Size;
+                try
+                {
+                    root.RequestedTheme = alternate;
+                    window.Resize(new Windows.Graphics.SizeInt32((int)(1060 * scale), (int)(660 * scale)));
+                    await WaitAsync(() => office.ActualTheme == alternate && nav.ActualWidth >= 1000,
+                        "Native radio controls did not follow the window theme or resize");
+                    await CaptureAsync(tuning, reportPath + ".tuning-wide.png", reportPath);
+                    report["wide_window_theme"] = alternate.ToString();
+                }
+                finally
+                {
+                    root.RequestedTheme = previousTheme;
+                    window.Resize(narrowSize);
+                }
+                await WaitAsync(() => office.ActualTheme != alternate && nav.ActualWidth < 800,
+                    "Power page did not return to the initial theme and size");
+            }
+            await VerifyBatteryChoicesAsync(tuning, report);
 
             var display = await NavigateAsync("display", "显示设置");
             await WaitAsync(() => Tree(display).OfType<Button>().Any(button => AutomationProperties.GetName(button) == "保存显卡模式"), "Merged GPU settings did not load");
@@ -415,7 +492,8 @@ internal static class SettingsVerification
             Require((await Backend.CallAsync<GpuModeInfo>("get_gpu_mode_info")).ConfiguredMode == originalGpuMode, "Brightness or refresh adjustment changed GPU output mode");
             report["display_controls_apply_and_readback"] = true;
             await CaptureAsync(display, reportPath + ".display.png", reportPath);
-            var gpuHeading = Tree(display).OfType<TextBlock>().First(text => text.Text == "显卡输出模式");
+            var gpuHeading = Tree(display).OfType<TextBlock>().First(text => text.Text == "显卡输出模式" &&
+                AutomationProperties.GetHeadingLevel(text) == AutomationHeadingLevel.Level2);
             var gpuOffset = gpuHeading.TransformToVisual(display).TransformPoint(new Windows.Foundation.Point()).Y + display.VerticalOffset - 30;
             await CaptureAsync(display, reportPath + ".gpu.png", reportPath, Math.Max(0, gpuOffset));
             await VerifyPageRoundTripsAsync(display, report);

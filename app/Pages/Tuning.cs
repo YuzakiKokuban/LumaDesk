@@ -88,7 +88,7 @@ public sealed class TuningPage : SettingsPage
 
         return Chrome.Page(
             "电源管理",
-            "能效模式、充电上限与实时读数",
+            "性能档位、电池养护与实时读数",
             [.. sections]);
     }
 
@@ -98,26 +98,21 @@ public sealed class TuningPage : SettingsPage
         Action<bool> setBusy,
         Act.Report settled)
     {
-        var cards = PowerModes.All
-            .Select(mode => Chrome.ChoiceCard(
+        if (settings.PowerMode is null && settings.PowerModeError is { Length: > 0 } error)
+            return Chrome.SectionCard("机械革命性能档位", Chrome.Notice("暂时无法切换档位", error, InfoBarSeverity.Warning));
+
+        return Chrome.SectionCard("机械革命性能档位",
+            [.. PowerModes.All.Select(mode => Chrome.ModeOption(
+                "performance-mode",
                 PowerModes.Label((byte)mode),
-                PowerModes.Tag((byte)mode),
                 PowerModes.Description((byte)mode),
                 selected: (byte)mode == settings.PowerMode,
                 enabled: !busy,
-                onClick: Act.Fire(
+                onSelect: Act.Fire(
                     "set_power_mode",
                     () => Backend.CallAsync("set_power_mode", new { mode = (byte)mode }),
                     settled,
-                    setBusy)))
-            .ToArray();
-
-        return Chrome.SectionCard(
-            "机械革命性能档位",
-            Chrome.Field("当前档位", settings.PowerMode is null ? "未知（固件返回了未识别档位）" : PowerModes.Label(settings.PowerMode)),
-            Body("办公适合日常轻负载，均衡兼顾性能与噪声，狂暴用于高负载。")
-                .Foreground(Theme.SecondaryText).TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap),
-            Chrome.ChoiceRow(cards));
+                    setBusy)))]);
     }
 
     private static Element AutomationSection(PowerSettings settings, bool busy, Action<bool> setBusy, Act.Report settled)
@@ -145,30 +140,32 @@ public sealed class TuningPage : SettingsPage
     {
         var battery = status?.Battery;
 
-        var cards = BatteryModes.All
-            .Select(mode => Chrome.ChoiceCard(
-                BatteryModes.Name(mode),
-                $"上限 {BatteryModes.Limit(mode)} %",
-                BatteryModes.Detail(mode),
-                selected: battery is not null && battery.Limit == BatteryModes.Limit(mode),
-                enabled: !busy && status?.SupportFlags.BatteryLimit == true,
-                onClick: Act.Fire(
-                    "set_battery_mode",
-                    () => Backend.CallAsync("set_battery_mode", new { mode = BatteryModes.Wire(mode) }),
-                    settled,
-                    setBusy)))
-            .ToArray();
-
-        return Chrome.SectionCard(
-            "电池养护",
+        var rows = new List<Element>
+        {
             Chrome.Field("当前电量", $"{Chrome.Number(battery?.Percent, "0.#")} %"
                 + (battery is null ? "" : battery.Charging ? " · 正在充电" : battery.OnAc ? " · 已连接电源" : " · 使用电池")),
-            Chrome.Field("充电上限（硬件读回）", battery?.Limit is { } limit ? $"{limit} %" : "未知"),
-            battery?.LimitError is { } limitError ? Caption(limitError).Foreground(Theme.SecondaryText).TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap) : (Element)VStack(),
             Chrome.Field("电池健康", battery?.HealthPercent is { } health
                 ? $"{Chrome.Number(health, "0.#")} %"
                 : "未知（固件未提供设计容量）"),
-            Chrome.ChoiceRow(cards));
+        };
+        if (battery?.LimitError is { Length: > 0 } error)
+            rows.Add(Caption(error).Foreground(Theme.SecondaryText).TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap));
+        if (status?.SupportFlags.BatteryLimit == true)
+        {
+            rows.Add(Chrome.Field("充电上限", battery?.Limit is { } limit ? $"{limit} %" : "未知"));
+            rows.AddRange(BatteryModes.All.Select(mode => Chrome.ModeOption(
+                "battery-limit",
+                $"{BatteryModes.Name(mode)}（{BatteryModes.Limit(mode)}%）",
+                BatteryModes.Detail(mode),
+                selected: battery?.Limit == BatteryModes.Limit(mode),
+                enabled: !busy,
+                onSelect: Act.Fire(
+                    "set_battery_mode",
+                    () => Backend.CallAsync("set_battery_mode", new { mode = BatteryModes.Wire(mode) }),
+                    settled,
+                    setBusy))));
+        }
+        return Chrome.SectionCard("电池养护", [.. rows]);
     }
 
     private static Element WindowsModeSection(PowerSettings settings, bool busy, Action<bool> setBusy, Act.Report settle)
