@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Windowing;
 using System.Runtime.InteropServices;
 using JiYaoChu.Interop;
@@ -24,6 +24,8 @@ public static class OsdOverlay
     private static readonly Dictionary<string, long> SystemNoticeTimes = [];
     internal static (string Title, string Detail) VisibleNotice => (_title?.Text ?? "", _detail?.Text ?? "");
     internal static int BorderConfigurationResult { get; private set; }
+    internal static bool ReceivedFocus { get; private set; }
+    internal static ElementTheme? VisibleTheme => _card?.ActualTheme;
     private static readonly SubclassProc FrameCallback = FrameWindowProc;
 
     public static void Start()
@@ -125,9 +127,7 @@ public static class OsdOverlay
         EnsureWindow();
         _title!.Text = title;
         _detail!.Text = detail;
-        var light = _config.Theme == "light";
-        _card!.Background = new SolidColorBrush(light ? Windows.UI.Color.FromArgb(255, 246, 248, 252) : Windows.UI.Color.FromArgb(255, 26, 31, 42));
-        _title.Foreground = _detail.Foreground = new SolidColorBrush(light ? Windows.UI.Color.FromArgb(255, 22, 29, 43) : Windows.UI.Color.FromArgb(255, 245, 248, 255));
+        _card!.RequestedTheme = _config.Theme == "light" ? ElementTheme.Light : ElementTheme.Dark;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(_window!);
         var area = DisplayArea.GetFromPoint(CursorPoint(), DisplayAreaFallback.Primary).WorkArea;
         var scale = Math.Max(96u, GetDpiForWindow(hwnd)) / 96.0;
@@ -162,11 +162,20 @@ public static class OsdOverlay
     {
         if (_window is not null) return;
         _window = new Window { Title = "LumaDesk OSD" };
-        _title = new TextBlock { FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-        _detail = new TextBlock { FontSize = 23, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        var content = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        content.Children.Add(_title); content.Children.Add(_detail);
-        _card = new Border { Padding = new Thickness(24, 16, 24, 16), Child = content };
+        // Bind brushes to the overlay's own theme, including Windows contrast themes.
+        _card = (Border)XamlReader.Load("""
+            <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Padding="24,16" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                <StackPanel Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Name="NoticeTitle" Style="{StaticResource BodyStrongTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <TextBlock Name="NoticeDetail" Style="{StaticResource SubtitleTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
+            """);
+        _title = (TextBlock)_card.FindName("NoticeTitle");
+        _detail = (TextBlock)_card.FindName("NoticeDetail");
         _window.Content = _card;
         var presenter = OverlappedPresenter.Create();
         presenter.SetBorderAndTitleBar(false, false);
@@ -203,6 +212,8 @@ public static class OsdOverlay
     }
     private static nint FrameWindowProc(nint hwnd, uint message, nuint w, nint l, nuint id, nuint reference)
     {
+        // Catch even a transient WM_SETFOCUS or WM_ACTIVATE between preview samples.
+        if (message == 0x0007 || (message == 0x0006 && (w & 0xffff) != 0)) ReceivedFocus = true;
         // WinUI retains a dialog-frame inset even with title bar/border disabled.
         // Make the complete native rectangle the client area, leaving DWM to
         // apply a single smooth rounded clip instead of two competing edges.

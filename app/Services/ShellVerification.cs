@@ -19,6 +19,25 @@ internal static class ShellVerification
         return new { working_mib = Math.Round(process.WorkingSet64 / 1048576.0, 2), private_mib = Math.Round(process.PrivateMemorySize64 / 1048576.0, 2) };
     }
 
+    private static async Task<nint> VerifyOsdFocusAsync()
+    {
+        // Other programs can change the desktop foreground during a preview.
+        // Require one stable sample and reject any activation of our overlay.
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var foreground = GetForegroundWindow();
+            await Backend.CallAsync("trigger_osd_preview", new { kind = "power" });
+            await Task.Delay(500);
+            var osd = FindWindow(null, "LumaDesk OSD");
+            Require(osd != 0 && IsWindowVisible(osd), "OSD preview did not create a visible window");
+            var afterPreview = GetForegroundWindow();
+            Require(afterPreview != osd && !OsdOverlay.ReceivedFocus, "OSD stole keyboard focus");
+            if (afterPreview == foreground) return osd;
+            Require(afterPreview != BackgroundHost.Handle, "OSD preview activated the main window");
+        }
+        throw new InvalidOperationException("No stable foreground window during OSD preview");
+    }
+
     public static async Task RunAsync(string reportPath)
     {
         var report = new Dictionary<string, object>();
@@ -73,12 +92,8 @@ internal static class ShellVerification
             PostMessage(main, 0x8001, 1, 0x203); // Native tray double-click callback.
             await Task.Delay(1000);
             Require(IsWindowVisible(main) && MachineStore.IsActive, "Tray double click did not reopen the page");
-            var foreground = GetForegroundWindow();
-            await Backend.CallAsync("trigger_osd_preview", new { kind = "power" });
-            await Task.Delay(500);
-            var osd = FindWindow(null, "LumaDesk OSD");
-            Require(osd != 0 && IsWindowVisible(osd), "OSD preview did not create a visible window");
-            Require(GetForegroundWindow() == foreground, "OSD stole keyboard focus");
+            var osd = await VerifyOsdFocusAsync();
+            Require(OsdOverlay.VisibleTheme == Microsoft.UI.Xaml.ElementTheme.Dark, "Default OSD did not use the dark theme");
             report["osd_nonactivating"] = true;
             var styles = GetWindowLongPtr(osd, -20).ToInt64();
             Require((styles & 0x08000000) != 0 && (styles & 0x20) != 0, "OSD is not nonactivating and click-through");
@@ -105,10 +120,12 @@ internal static class ShellVerification
             Require(!IsWindowVisible(main) && !MachineStore.IsActive, "Minimize did not pause monitoring");
             reads = MachineStore.HardwareReads;
             var config = await Backend.CallAsync<OsdConfig>("get_osd_config");
-            await Backend.CallAsync("save_osd_config", new { config = config with { Opacity = 37 } });
+            await Backend.CallAsync("save_osd_config", new { config = config with { Opacity = 37, Theme = "light" } });
             Require((await Backend.CallAsync<OsdConfig>("get_osd_config")).Opacity == 37,
                 "Custom OSD opacity was not persisted");
             OsdOverlay.Show("自定义透明度", "37%");
+            Require(OsdOverlay.VisibleTheme == Microsoft.UI.Xaml.ElementTheme.Light, "OSD did not switch to the light theme");
+            report["osd_native_themes"] = true;
             Require(GetLayeredWindowAttributes(osd, out _, out alpha, out _) && alpha == 94,
                 "Custom OSD opacity was not applied to the window");
             report["osd_opacity_custom"] = 37;
