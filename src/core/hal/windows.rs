@@ -238,10 +238,12 @@ impl HardwareHal for WindowsHal {
 
     fn fan_status(&self) -> HalResult<FanStatus> {
         let result = self.acpi.transaction(|ec| {
+            let project = crate::core::driver::performance::identify(ec.read(0x740)?)?;
             let cpu_rpm = u32::from(u16::from_be_bytes([ec.read(0x464)?, ec.read(0x465)?]));
-            let gpu_low = crate::core::driver::performance::identify(ec.read(0x740)?)
-                .map_or(0x46B, |project| project.gpu_fan_low());
-            let gpu_rpm = u32::from(u16::from_be_bytes([ec.read(0x46C)?, ec.read(gpu_low)?]));
+            let gpu_rpm = u32::from(u16::from_be_bytes([
+                ec.read(0x46C)?,
+                ec.read(project.gpu_fan_low())?,
+            ]));
             if cpu_rpm > 8000 || gpu_rpm > 8000 {
                 return Err(HalError::io("风扇转速读数超出有效范围"));
             }
@@ -331,8 +333,7 @@ impl HardwareHal for WindowsHal {
 
                 Ok(DeviceStatus {
                     model,
-                    // "Project" and "EC version" are UniWill-specific fields that
-                    // only the driver knows. Left empty on purpose.
+                    // The EC project ID selects the chassis-specific register layout.
                     project: self
                         .acpi
                         .read_ec(0x740)
@@ -499,11 +500,7 @@ impl HardwareHal for WindowsHal {
     }
 
     fn set_battery_mode(&self, mode: BatteryMode) -> HalResult<()> {
-        self.set_battery_limit(match mode {
-            BatteryMode::LongLife => 60,
-            BatteryMode::Balanced => 80,
-            BatteryMode::Workstation => 100,
-        })
+        self.set_battery_limit(mode.charge_limit())
     }
 
     fn battery_health_percent(&self) -> HalResult<Option<f64>> {

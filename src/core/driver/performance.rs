@@ -1,6 +1,5 @@
-//! OEM profile registers for the validated Yaoshi 15 Air / project 0x1A.
-//! Preserve unrelated fields when selecting profiles and default PL values.
-//! Protocol evidence and implementation limits: PERFORMANCE.md.
+//! OEM profile registers for the Yaoshi 15 Air (0x1A) and Yilong 15 Pro (0x19).
+//! Protocol evidence and implementation limits: PERFORMANCE.md and PROJECT-19.md.
 use super::AcpiDriver;
 use crate::core::error::{HalError, HalResult};
 const REGISTERS: [u16; 8] = [0x751, 0x7ab, 0x783, 0x784, 0x785, 0x45b, 0x726, 0x727];
@@ -34,7 +33,7 @@ impl Project {
     }
 }
 
-/// Gate for read-only telemetry: any project with a known layout.
+/// Select a known telemetry layout and its matching profile protocol.
 pub(crate) fn identify(project: u8) -> HalResult<Project> {
     match project {
         0x1a => Ok(Project::Yaoshi15Air),
@@ -81,48 +80,54 @@ fn decode(register: u8) -> HalResult<u8> {
     }
 }
 
+fn profile_field(mode: u8) -> HalResult<u8> {
+    match mode {
+        0 => Ok(0xa0),
+        1 => Ok(0),
+        2 => Ok(0x10),
+        _ => Err(HalError::unsupported("OEM 自定义档位尚未实现")),
+    }
+}
+
+// The GM5HG0A firmware derives CPU limits from the profile field. Dynamic
+// Boost has separate limits and control bits, which must precede the profile.
+const YILONG_REGISTERS: [u16; 4] = [0x746, 0x745, 0x743, 0x751];
+
+fn yilong_profile(field: u8, before: [u8; 4]) -> [u8; 4] {
+    let boost = field == 0x10;
+    [
+        if boost { 0x19 } else { 0 },
+        if boost { 0xff } else { 0 },
+        (before[2] & !0x06) | if boost { 0x06 } else { 0 },
+        (before[3] & !0xb0) | field,
+    ]
+}
+
 pub fn apply(driver: &AcpiDriver, mode: u8) -> HalResult<()> {
-    let value = match mode {
-        0 => 0xa0,
-        1 => 0,
-        2 => 0x10,
-        _ => return Err(HalError::unsupported("OEM 自定义档位尚未实现")),
-    };
+    let value = profile_field(mode)?;
     driver.transaction(|ec| {
-        if identify(ec.read(0x740)?)? == Project::Yilong15Pro {
-            // Device evidence (PROJECT-19.md): the OEM leaves 0x783..0x785 and
-            // 0x7AB at zero, and the firmware derives the active PL1/PL2/PL4
-            // from the 0x751 profile field.
+        let project = ec.read(0x740)?;
+        if identify(project)? == Project::Yilong15Pro {
             if ec.read(0x726)? & 0x80 != 0 {
                 return Err(HalError::unavailable(
                     "OEM 自定义档位生效中，退出路径尚未在此机型验证",
                 ));
             }
-            // The OEM turbo profile also raises Dynamic Boost: control bits
-            // 1..2 of 0x743, the total-power target 0x745 and the 25 W
-            // maximum 0x746. The firmware does not derive these from 0x751.
-            let addresses = [0x746, 0x745, 0x743, 0x751];
             let mut before = [0u8; 4];
-            for (i, address) in addresses.iter().enumerate() {
+            for (i, address) in YILONG_REGISTERS.iter().enumerate() {
                 before[i] = ec.read(*address)?;
             }
-            let boost = mode == 2;
-            let values = [
-                if boost { 0x19 } else { 0 },
-                if boost { 0xff } else { 0 },
-                (before[2] & !0x06) | if boost { 0x06 } else { 0 },
-                (before[3] & !0xb0) | value,
-            ];
-            let result = addresses
+            let values = yilong_profile(value, before);
+            let result = YILONG_REGISTERS
                 .iter()
                 .zip(values)
                 .try_for_each(|(address, value)| ec.write_verified(*address, value));
-            let snapshot: Vec<_> = addresses.into_iter().zip(before).collect();
+            let snapshot: Vec<_> = YILONG_REGISTERS.into_iter().zip(before).collect();
             return super::rollback::recover(result, &snapshot, |address, value| {
                 ec.write_verified(address, value)
             });
         }
-        require_project(ec.read(0x740)?)?;
+        require_project(project)?;
         let mut before = [0u8; 8];
         for (i, address) in REGISTERS.iter().enumerate() {
             before[i] = ec.read(*address)?;
@@ -165,10 +170,25 @@ pub fn apply(driver: &AcpiDriver, mode: u8) -> HalResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode, identify, require_project, Project};
+    use super::{
+        decode, identify, profile_field, require_project, yilong_profile, Project, YILONG_REGISTERS,
+    };
 
     #[test]
-    fn telemetry_knows_both_projects_but_writes_stay_on_the_validated_one() {
+    fn yilong_profiles_match_oem_boost_and_preserve_unrelated_bits() {
+        assert_eq!(YILONG_REGISTERS, [0x746, 0x745, 0x743, 0x751]);
+        let balanced = [0, 0, 0x81, 0x45];
+        let turbo = yilong_profile(profile_field(2).unwrap(), balanced);
+        assert_eq!(turbo, [25, 255, 0x87, 0x55]);
+        assert_eq!(yilong_profile(profile_field(1).unwrap(), turbo), balanced);
+        let office = yilong_profile(profile_field(0).unwrap(), turbo);
+        assert_eq!(office, [0, 0, 0x81, 0xe5]);
+        assert_eq!(decode(office[3]).unwrap(), 0);
+        assert!(profile_field(3).is_err());
+    }
+
+    #[test]
+    fn known_projects_have_distinct_fan_layouts() {
         for project in 0..=255u8 {
             assert_eq!(
                 identify(project).is_ok(),

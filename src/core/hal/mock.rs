@@ -529,7 +529,7 @@ impl HardwareHal for MockHal {
 
     fn set_battery_mode(&self, mode: BatteryMode) -> HalResult<()> {
         sim_log(&format!("set_battery_mode({})", mode.as_str()));
-        Ok(())
+        self.set_battery_limit(mode.charge_limit())
     }
 
     fn battery_health_percent(&self) -> HalResult<Option<f64>> {
@@ -1001,6 +1001,14 @@ mod tests {
         let hal = MockHal::new();
         hal.set_battery_limit(60).unwrap();
         assert_eq!(hal.battery_status(100).unwrap().limit, Some(60));
+        for (mode, expected) in [
+            (BatteryMode::Balanced, 80),
+            (BatteryMode::Workstation, 100),
+            (BatteryMode::LongLife, 60),
+        ] {
+            hal.set_battery_mode(mode).unwrap();
+            assert_eq!(hal.battery_status(90).unwrap().limit, Some(expected));
+        }
     }
 
     #[test]

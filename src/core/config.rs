@@ -59,6 +59,14 @@ pub enum BatteryMode {
 }
 
 impl BatteryMode {
+    pub fn charge_limit(self) -> u32 {
+        match self {
+            Self::LongLife => 60,
+            Self::Balanced => 80,
+            Self::Workstation => 100,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             BatteryMode::LongLife => "long_life",

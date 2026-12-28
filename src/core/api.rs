@@ -1794,11 +1794,7 @@ impl Api {
         self.state
             .update_config(|config| {
                 config.battery_mode = parsed;
-                config.battery_limit = match parsed {
-                    BatteryMode::LongLife => 60,
-                    BatteryMode::Balanced => 80,
-                    BatteryMode::Workstation => 100,
-                };
+                config.battery_limit = parsed.charge_limit();
             })
             .map_err(|error| format!("the battery mode was applied but not saved: {error}"))?;
         Ok(())
