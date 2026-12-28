@@ -18,11 +18,11 @@ assert shell,'PowerShell is required'
 with tempfile.TemporaryDirectory(prefix='lumadesk-runtime-check-') as temp:
     folder=Path(temp)
     for name,net,ui,expected in [
-        ('ready',True,{'Architecture':'X64','Version':'2.5.1.0'},(True,True)),
-        ('missing-net',False,{'Architecture':'X64','Version':'2.5.1.0'},(False,True)),
+        ('ready',True,{'Architecture':'X64','Version':'2.7.2.0'},(True,True)),
+        ('missing-net',False,{'Architecture':'X64','Version':'2.7.2.0'},(False,True)),
         ('missing-winui',True,None,(True,False)),
-        ('old-winui',True,{'Architecture':'X64','Version':'2.4.9.0'},(True,False)),
-        ('wrong-architecture',True,{'Architecture':'X86','Version':'2.5.1.0'},(True,False)),
+        ('old-winui',True,{'Architecture':'X64','Version':'2.7.1.0'},(True,False)),
+        ('wrong-architecture',True,{'Architecture':'X86','Version':'2.7.2.0'},(True,False)),
         ('both-missing',False,None,(False,False)),
     ]:
         marker=folder/name

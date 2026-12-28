@@ -24,7 +24,7 @@
 
 ## 安装与使用
 
-需要 Windows 11 x64、.NET 10、Windows App SDK Runtime 2.5.1，以及原厂控制中心安装的 UWACPIDriver。运行组件见 [依赖说明](docs/RUNTIMES.md)。
+需要 Windows 11 x64、.NET 10、Windows App SDK Runtime 2.7.2，以及原厂控制中心安装的 UWACPIDriver。运行组件见 [依赖说明](docs/RUNTIMES.md)。
 
 1. 从 [Releases](https://github.com/YuzakiKokuban/LumaDesk/releases) 下载安装包，或将便携 ZIP 解压到固定目录。
 2. 运行 `LumaDesk.exe`，允许管理员权限。

@@ -5,7 +5,7 @@
 | 组件 | 版本 | 官方下载 |
 | --- | --- | --- |
 | .NET Desktop Runtime | 10.0.x，建议最新补丁 | [.NET 10 下载页](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
-| Windows App SDK Runtime | 2.5.1 或更新的 2.x 稳定版 | [2.5.1 x64 安装程序](https://aka.ms/windowsappsdk/2.5/2.5.1/windowsappruntimeinstall-x64.exe) · [官方下载页](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/downloads) |
+| Windows App SDK Runtime | 2.7.2 或更新的 2.x 稳定版 | [2.7.2 x64 安装程序](https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-x64.exe) · [官方下载页](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/downloads) |
 
 .NET Desktop Runtime 包含应用需要的 .NET Runtime，普通用户无需安装开发 SDK。Windows App SDK Runtime 是 WinUI 的运行组件，Windows 11 的系统版本本身不能代替它。
 

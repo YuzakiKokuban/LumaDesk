@@ -48,7 +48,7 @@ jobs:
           save-if: ${{ github.event_name != 'pull_request' && github.ref_type != 'tag' }}
       - name: Install shared WinUI runtime for application tests
         run: |
-          Invoke-WebRequest 'https://aka.ms/windowsappsdk/2.5/2.5.1/windowsappruntimeinstall-x64.exe' -OutFile "$env:RUNNER_TEMP\WinUI-runtime.exe"
+          Invoke-WebRequest 'https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-x64.exe' -OutFile "$env:RUNNER_TEMP\WinUI-runtime.exe"
           $signature = Get-AuthenticodeSignature "$env:RUNNER_TEMP\WinUI-runtime.exe"
           if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'WinUI runtime publisher verification failed' }
           $runtime = Start-Process "$env:RUNNER_TEMP\WinUI-runtime.exe" -ArgumentList '--quiet' -WindowStyle Hidden -Wait -PassThru

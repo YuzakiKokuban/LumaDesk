@@ -24,7 +24,7 @@ See [feature support](docs/FEATURES.md) and [verification records](docs/VALIDATI
 
 ## Getting started
 
-Requires Windows 11 x64, .NET 10, Windows App SDK Runtime 2.5.1, and UWACPIDriver installed with the OEM control center. See [runtime dependencies](docs/RUNTIMES.md).
+Requires Windows 11 x64, .NET 10, Windows App SDK Runtime 2.7.2, and UWACPIDriver installed with the OEM control center. See [runtime dependencies](docs/RUNTIMES.md).
 
 1. Download the installer from [Releases](https://github.com/YuzakiKokuban/LumaDesk/releases), or extract the portable ZIP to a permanent directory.
 2. Run `LumaDesk.exe` and accept the administrator prompt.
