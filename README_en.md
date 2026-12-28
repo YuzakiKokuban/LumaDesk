@@ -5,7 +5,9 @@
 [![Build](https://github.com/YuzakiKokuban/LumaDesk/actions/workflows/ci.yml/badge.svg)](https://github.com/YuzakiKokuban/LumaDesk/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MPL--2.0-blue)](LICENSE)
 
-A Windows control center for Mechrevo laptops, built with WinUI 3 and a Rust hardware backend. Currently adapted for the **Yaoshi 15 Air (EC project 0x1A)**.
+A Windows control center for Mechrevo laptops, built with WinUI 3 and a Rust hardware backend. It supports the **Yaoshi 15 Air (EC project 0x1A)** and a subset of features on the **Yilong 15 Pro (GM5HG0A, EC project 0x19)**.
+
+The Yilong 15 Pro supports three performance profiles, temperature and fan speed readings, and single-zone keyboard lighting. Fan boost is read-only. The tested firmware lacks the interfaces required for charging limits and GPU switching.
 
 [中文](README.md)
 
@@ -13,7 +15,7 @@ A Windows control center for Mechrevo laptops, built with WinUI 3 and a Rust har
 
 - **Performance and cooling**: Office, Balanced and Beast profiles, fan boost, CPU/GPU/fan monitoring, and five-minute trends while the window is visible.
 - **Keyboard backlight**: on/off control, four brightness levels, eight solid color presets and custom hexadecimal colors.
-- **Power management**: 60%, 80% and 100% charging limits, Windows power modes and power plans; optional performance rules for AC and battery power.
+- **Power management**: 60%, 80% and 100% charging limits, Windows power modes and power plans, and configurable AC and battery rules for performance profiles and internal display refresh rates.
 - **GPU modes**: hybrid, discrete and integrated output settings, applied after a restart.
 - **Desktop integration**: system tray with quick controls, elevated startup, Windows key lock, and hotkey and system status OSD.
 - **Display settings**: supported refresh rates and built-in screen brightness, confirmed by readback after applying.

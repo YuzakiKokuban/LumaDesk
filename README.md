@@ -5,7 +5,9 @@
 [![构建](https://github.com/YuzakiKokuban/LumaDesk/actions/workflows/ci.yml/badge.svg)](https://github.com/YuzakiKokuban/LumaDesk/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/license-MPL--2.0-blue)](LICENSE)
 
-机耀处（LumaDesk）是面向机械革命笔记本的 Windows 控制中心，采用 WinUI 3 界面与 Rust 硬件后端。目前适配 **耀世 15 Air（EC 项目 0x1A）**。
+机耀处（LumaDesk）是面向机械革命笔记本的 Windows 控制中心，采用 WinUI 3 界面与 Rust 硬件后端。适配 **耀世 15 Air（EC 项目 0x1A）**，并部分支持 **翼龙 15 Pro（GM5HG0A，EC 项目 0x19）**。
+
+翼龙 15 Pro 支持办公、均衡、狂暴三档，读取温度与双风扇转速，并可调节单区键盘背光。强冷状态只读，已测固件未提供充电上限和显卡模式切换所需的接口。下列功能的实测范围因机型而异。
 
 [English](README_en.md)
 
@@ -13,7 +15,7 @@
 
 - **性能与散热**：办公、均衡、狂暴档位，一键强冷及 CPU、GPU、风扇状态监测；可见窗口内记录最近五分钟趋势。
 - **键盘背光**：背光开关、四档亮度、八种单色预设与自定义十六进制颜色。
-- **电源管理**：60%、80%、100% 充电上限，Windows 电源模式与电源计划；可选按供电方式自动切换性能档位。
+- **电源管理**：60%、80%、100% 充电上限，Windows 电源模式与电源计划，可按供电方式自动切换性能档位和内屏刷新率。
 - **显卡模式**：混合输出、独显直连与核显输出设置，重启后生效。
 - **桌面集成**：托盘运行与快捷调节、管理员自启动、Win 键锁定、热键与系统状态 OSD。
 - **显示设置**：显示器刷新率选择与内置屏幕亮度，应用后读取实际值。
