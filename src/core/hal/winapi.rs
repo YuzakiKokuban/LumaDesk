@@ -668,7 +668,7 @@ unsafe fn read_object(object: &IWbemClassObject) -> WmiRow {
             }
             break;
         }
-        let key = name.to_string();
+        let key = String::from_utf16_lossy(&name);
         // SAFETY: `value` is an initialised VARIANT freshly written by WMI.
         row.0.insert(key, unsafe { read_variant(&value) });
         // SAFETY: releases any BSTR/SAFEARRAY the variant owns.
@@ -696,7 +696,7 @@ unsafe fn read_variant(value: &VARIANT) -> WmiValue {
             if payload.bstrVal.is_empty() {
                 WmiValue::Null
             } else {
-                WmiValue::Str(payload.bstrVal.to_string())
+                WmiValue::Str(String::from_utf16_lossy(&payload.bstrVal))
             }
         }
         // VT_BOOL
