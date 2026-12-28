@@ -127,11 +127,14 @@ public sealed class TuningPage : SettingsPage
         var modes = new[] { "办公", "均衡", "狂暴" };
         return Chrome.SectionCard("自动档位与刷新率",
             Chrome.SettingRow("随供电方式切换", "开启后立即应用当前规则；手动修改保留到下次供电变化。刷新率仅调整内屏。",
-                ToggleSwitch(Optional<bool>.Of(settings.AutoPowerMode), enabled => { if (enabled != settings.AutoPowerMode) Save(enabled, settings.PowerModeAc, settings.PowerModeBattery); }).IsEnabled(!busy)),
+                ToggleSwitch(Optional<bool>.Of(settings.AutoPowerMode), enabled => { if (enabled != settings.AutoPowerMode) Save(enabled, settings.PowerModeAc, settings.PowerModeBattery); })
+                    .AutomationName("随供电方式切换").IsEnabled(!busy)),
             Chrome.SettingRow("连接电源", "内屏 240 Hz；不支持时保留当前刷新率并提示。",
-                ComboBox(modes, Optional<int>.Of(settings.PowerModeAc), index => { if (index is >= 0 and <= 2 && index != settings.PowerModeAc) Save(settings.AutoPowerMode, (byte)index, settings.PowerModeBattery); }).IsEnabled(!busy)),
+                ComboBox(modes, Optional<int>.Of(settings.PowerModeAc), index => { if (index is >= 0 and <= 2 && index != settings.PowerModeAc) Save(settings.AutoPowerMode, (byte)index, settings.PowerModeBattery); })
+                    .AutomationName("连接电源时的性能档位").IsEnabled(!busy)),
             Chrome.SettingRow("电池或备用电源", "内屏优先 90 Hz，不支持时使用 60 Hz；两者均不支持时保留原值并提示。",
-                ComboBox(modes, Optional<int>.Of(settings.PowerModeBattery), index => { if (index is >= 0 and <= 2 && index != settings.PowerModeBattery) Save(settings.AutoPowerMode, settings.PowerModeAc, (byte)index); }).IsEnabled(!busy)));
+                ComboBox(modes, Optional<int>.Of(settings.PowerModeBattery), index => { if (index is >= 0 and <= 2 && index != settings.PowerModeBattery) Save(settings.AutoPowerMode, settings.PowerModeAc, (byte)index); })
+                    .AutomationName("使用电池或备用电源时的性能档位").IsEnabled(!busy)));
     }
 
     private static Element BatterySection(
@@ -173,7 +176,7 @@ public sealed class TuningPage : SettingsPage
             Caption("独立于机身档位，应用于当前供电方式。").Foreground(Theme.SecondaryText),
             ComboBox(new[] { "最佳能效", "平衡", "最佳性能" }, Optional<int>.Of(settings.WindowsPowerMode is { } mode ? mode : -1),
                 index => { if (index is >= 0 and <= 2 && index != settings.WindowsPowerMode) Act.Fire("set_windows_power_mode", () => Backend.CallAsync("set_windows_power_mode", new { mode = (byte)index }), settle, setBusy)(); })
-                .IsEnabled(!busy && settings.WindowsPowerMode is not null));
+                .AutomationName("Windows 电源模式").IsEnabled(!busy && settings.WindowsPowerMode is not null));
 
     private static Element SchemeSection(
         PowerSettings settings,

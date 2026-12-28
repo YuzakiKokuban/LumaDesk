@@ -43,7 +43,7 @@ public sealed class OverviewPage : Component
                 ToggleSwitch(Optional<bool>.Of(status.FanBoost == true), enabled => Act.Fire("set_fan_boost",
                     () => Backend.CallAsync("set_fan_boost", new { enabled }),
                     (error, _) => { setFailure(error); MachineStore.Refresh(); }, setBusy)())
-                    .IsEnabled(status.SupportFlags.FanBoost && !busy)),
+                    .AutomationName("一键强冷").IsEnabled(status.SupportFlags.FanBoost && !busy)),
             Chrome.Rule(),
             Chrome.Field("显卡配置", GpuModes.Label(status.GpuMode)),
             Caption("显卡输出方式与充电上限可在左侧对应页面调整。").Foreground(Theme.SecondaryText)));

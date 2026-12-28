@@ -47,12 +47,13 @@ public sealed class LightingPage : SettingsPage
                 var colors = Palettes.Keyboard.Select(palette => Chrome.Swatch(palette.Hex, palette.Label,
                     Hex.Normalise(state.KbColor) == palette.Hex, !working,
                     () => Apply(state with { KbColor = palette.Hex, Enabled = true, KbBrightness = Math.Max(1u, state.KbBrightness) }))).ToArray();
-                return Chrome.Page("键盘灯效", "耀世 15 Air · EC RGB",
+                return Chrome.Page("键盘灯效", "单区 RGB 背光",
                     Chrome.Feedback(failure ?? resource.Error, null),
                     state.FirmwareManaged ? Chrome.Notice("键盘灯效接管未完成", "请检查设备连接或重新启动应用。", InfoBarSeverity.Warning) : null!,
                     Chrome.SectionCard("背光",
                         Chrome.SettingRow("键盘背光", "启动时自动接管 · 单色常亮",
-                            ToggleSwitch(Optional<bool>.Of(state.Enabled), value => { if (value != state.Enabled) Apply(state with { Enabled = value, KbBrightness = Math.Max(1u, state.KbBrightness), FirmwareManaged = false }); }).IsEnabled(!working)),
+                            ToggleSwitch(Optional<bool>.Of(state.Enabled), value => { if (value != state.Enabled) Apply(state with { Enabled = value, KbBrightness = Math.Max(1u, state.KbBrightness), FirmwareManaged = false }); })
+                                .AutomationName("键盘背光").IsEnabled(!working)),
                         Chrome.Rule(),
                         Body("亮度").SemiBold(),
                         FlexRow([.. new[] { "关闭", "低", "中", "高", "最高" }.Select((label, index) =>

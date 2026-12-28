@@ -258,7 +258,8 @@ public sealed class SystemPage : SettingsPage
             rows.Add(Caption($"备份包含 {preview.Files.Count} 个设置文件：\n" + string.Join("\n", preview.Files)).TextWrapping(TextWrapping.Wrap));
             rows.Add(Caption("与当前设置的差异：\n" + (preview.Differences.Count == 0 ? "内容相同" : string.Join("\n", preview.Differences))).TextWrapping(TextWrapping.Wrap));
             rows.Add(Chrome.SettingRow("同时恢复硬件设置", "仅尝试已确认支持的性能档位、充电上限、强冷、静态背光和 Win 键锁；每项单独报告结果。",
-                ToggleSwitch(Optional<bool>.Of(hardware), setHardware).IsEnabled(!busy && preview.CompatibleHardware)));
+                ToggleSwitch(Optional<bool>.Of(hardware), setHardware)
+                    .AutomationName("同时恢复硬件设置").IsEnabled(!busy && preview.CompatibleHardware)));
             rows.Add(Body("应用偏好恢复后立即更新屏幕提示与自动策略。自启、官方接管、MUX 与重启安排保持当前状态。").Foreground(Theme.SecondaryText).TextWrapping(TextWrapping.Wrap));
             rows.Add(Button("确认恢复设置", () => _ = Restore()).AutomationName("确认恢复设置").IsEnabled(!busy));
         }
@@ -304,7 +305,7 @@ public sealed class SystemPage : SettingsPage
                         setBusy)(); },
                     offContent: "关闭",
                     onContent: "开启")
-                    .IsEnabled(item.Supported && !busy)));
+                    .AutomationName(DeviceSwitches.Label(item.Id)).IsEnabled(item.Supported && !busy)));
             rows.Add(Chrome.Rule());
         }
 
@@ -403,7 +404,7 @@ public sealed class SystemPage : SettingsPage
             label,
             description,
             ToggleSwitch(Optional<bool>.Of(value), next => { if (next != value) fire(next)(); })
-                .IsEnabled(!busy));
+                .AutomationName(label).IsEnabled(!busy));
     }
 
     // ------------------------------------------------------------------ log
@@ -438,7 +439,7 @@ public sealed class SystemPage : SettingsPage
                         () => Backend.CallAsync("set_log_level", new { level = SystemOptions.LogLevels[index].Wire }),
                         settle,
                         setBusy)(); })
-                    .IsEnabled(!busy)),
+                    .AutomationName("日志详细程度").IsEnabled(!busy)),
             Chrome.Rule(),
             Chrome.SettingRow(
                 "分类过滤",
@@ -451,7 +452,7 @@ public sealed class SystemPage : SettingsPage
                         () => Backend.CallAsync("set_log_filter", new { filter = SystemOptions.LogFilters[index].Wire }),
                         settle,
                         setBusy)(); })
-                    .IsEnabled(!busy)),
+                    .AutomationName("日志分类过滤").IsEnabled(!busy)),
             Chrome.Rule(),
             Chrome.Field("日志文件", Blank(path)),
             HStack(
@@ -479,26 +480,32 @@ public sealed class SystemPage : SettingsPage
             Caption("提示窗不抢焦点，显示后自动消失。收起主窗口后暂停硬件监控，重新打开时恢复。")
                 .Foreground(Theme.SecondaryText).TextWrapping(TextWrapping.Wrap),
             Chrome.SettingRow("启用 OSD", "显示 Fn 功能、锁定键、音量、亮度与供电变化提示。",
-                ToggleSwitch(Optional<bool>.Of(osd.Enabled), enabled => Save(osd with { Enabled = enabled })).IsEnabled(!busy)),
+                ToggleSwitch(Optional<bool>.Of(osd.Enabled), enabled => Save(osd with { Enabled = enabled }))
+                    .AutomationName("启用 OSD").IsEnabled(!busy)),
             Chrome.Rule(),
             Chrome.SettingRow("位置", "在鼠标所在屏幕的工作区域内显示。",
                 ComboBox(SystemOptions.OsdPositions.Select(item => item.Label).ToArray(), Optional<int>.Of(SystemOptions.OsdPositionIndex(osd.Position)),
-                    index => { if (index >= 0 && index < SystemOptions.OsdPositions.Count) Save(osd with { Position = SystemOptions.OsdPositions[index].Wire }); }).IsEnabled(!busy)),
+                    index => { if (index >= 0 && index < SystemOptions.OsdPositions.Count) Save(osd with { Position = SystemOptions.OsdPositions[index].Wire }); })
+                        .AutomationName("OSD 位置").IsEnabled(!busy)),
             Chrome.SettingRow("外观", "选择提示窗配色。",
                 ComboBox(SystemOptions.OsdThemes.Select(item => item.Label).ToArray(), Optional<int>.Of(SystemOptions.OsdThemeIndex(osd.Theme)),
-                    index => { if (index >= 0 && index < SystemOptions.OsdThemes.Count) Save(osd with { Theme = SystemOptions.OsdThemes[index].Wire }); }).IsEnabled(!busy)),
+                    index => { if (index >= 0 && index < SystemOptions.OsdThemes.Count) Save(osd with { Theme = SystemOptions.OsdThemes[index].Wire }); })
+                        .AutomationName("OSD 外观").IsEnabled(!busy)),
             Chrome.SettingRow("显示时间", "连续操作时重新开始计时。",
                 ComboBox(new[] { "1 秒", "2.2 秒", "4 秒", "6 秒" }, Optional<int>.Of(Math.Max(0, Array.IndexOf(durations, osd.DurationMs))),
-                    index => { if (index >= 0 && index < durations.Length) Save(osd with { DurationMs = durations[index] }); }).IsEnabled(!busy)),
+                    index => { if (index >= 0 && index < durations.Length) Save(osd with { DurationMs = durations[index] }); })
+                        .AutomationName("OSD 显示时间").IsEnabled(!busy)),
             Chrome.SettingRow("不透明度 (%)", "自定义 20–100%，默认 60%。数值越小，提示窗越透明。",
                 NumberBox(Optional<double>.Of(osd.Opacity), value =>
                 {
                     if (double.IsFinite(value)) Save(osd with { Opacity = (uint)Math.Clamp(Math.Round(value), 20, 100) });
                 }).Range(20, 100).SpinButtons().AutomationName("OSD 不透明度百分比").Width(120).IsEnabled(!busy)),
             Chrome.SettingRow("性能与供电变化", "提示电源插拔；主窗口打开时也提示档位与强冷变化。",
-                ToggleSwitch(Optional<bool>.Of(osd.ShowOnPowerChange), enabled => Save(osd with { ShowOnPowerChange = enabled })).IsEnabled(!busy)),
+                ToggleSwitch(Optional<bool>.Of(osd.ShowOnPowerChange), enabled => Save(osd with { ShowOnPowerChange = enabled }))
+                    .AutomationName("性能与供电变化").IsEnabled(!busy)),
             Chrome.SettingRow("后台模式键提示", "收起窗口后，允许轻量读取固件档位以识别物理模式键。默认关闭；启用后会增加少量后台读取。",
-                ToggleSwitch(Optional<bool>.Of(osd.WatchPhysicalProfile), enabled => Save(osd with { WatchPhysicalProfile = enabled })).IsEnabled(!busy)),
+                ToggleSwitch(Optional<bool>.Of(osd.WatchPhysicalProfile), enabled => Save(osd with { WatchPhysicalProfile = enabled }))
+                    .AutomationName("后台模式键提示").IsEnabled(!busy)),
             HStack(8,
                 Button("预览性能提示", Act.Fire("trigger_osd_preview", () => Backend.CallAsync("trigger_osd_preview", new { kind = "power" }), settle)).IsEnabled(osd.Enabled && !busy),
                 Button("预览背光提示", Act.Fire("trigger_osd_preview", () => Backend.CallAsync("trigger_osd_preview", new { kind = "brightness" }), settle)).IsEnabled(osd.Enabled && !busy)));
